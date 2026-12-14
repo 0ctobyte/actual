@@ -19,6 +19,7 @@ import * as openidApp from './app-openid';
 import * as pluggai from './app-pluggyai/app-pluggyai';
 import * as secretApp from './app-secrets';
 import * as simpleFinApp from './app-simplefin/app-simplefin';
+import * as snapTradeApp from './app-snaptrade/app-snaptrade.js';
 import * as syncApp from './app-sync';
 import { config } from './load-config';
 import { listen } from './util/server-listen';
@@ -69,6 +70,7 @@ app.use('/gocardless', goCardlessApp.handlers);
 app.use('/simplefin', simpleFinApp.handlers);
 app.use('/pluggyai', pluggai.handlers);
 app.use('/akahu', akahuApp.handlers);
+app.use('/snaptrade', snapTradeApp.handlers);
 app.use('/enablebanking', enableBankingApp.handlers);
 app.use('/secret', secretApp.handlers);
 

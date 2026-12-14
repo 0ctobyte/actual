@@ -11,6 +11,7 @@ import type {
   SyncServerGoCardlessAccount,
   SyncServerPluggyAiAccount,
   SyncServerSimpleFinAccount,
+  SyncServerSnapTradeAccount,
   TransactionEntity,
 } from '@actual-app/core/types/models';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -541,6 +542,48 @@ export function useLinkAccountAkahuMutation() {
       dispatchErrorNotification(
         dispatch,
         t('There was an error linking the account to Akahu. Please try again.'),
+        error,
+      );
+    },
+  });
+}
+
+type LinkAccountSnapTradePayload = LinkAccountBasePayload & {
+  externalAccount: SyncServerSnapTradeAccount;
+};
+
+export function useLinkAccountSnapTradeMutation() {
+  const queryClient = useQueryClient();
+  const dispatch = useDispatch();
+  const { t } = useTranslation();
+
+  return useMutation({
+    mutationFn: async ({
+      externalAccount,
+      upgradingId,
+      offBudget,
+      startingDate,
+      startingBalance,
+    }: LinkAccountSnapTradePayload) => {
+      await send('snaptrade-accounts-link', {
+        externalAccount,
+        upgradingId,
+        offBudget,
+        startingDate,
+        startingBalance,
+      });
+    },
+    onSuccess: () => {
+      invalidateQueries(queryClient);
+      invalidateQueries(queryClient, payeeQueries.lists());
+    },
+    onError: error => {
+      console.error('Error linking account to SnapTrade:', error);
+      dispatchErrorNotification(
+        dispatch,
+        t(
+          'There was an error linking the account to SnapTrade. Please try again.',
+        ),
         error,
       );
     },

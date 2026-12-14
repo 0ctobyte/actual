@@ -21,6 +21,7 @@ import type {
   SyncServerGoCardlessAccount,
   SyncServerPluggyAiAccount,
   SyncServerSimpleFinAccount,
+  SyncServerSnapTradeAccount,
 } from '@actual-app/core/types/models';
 import { format as formatDate, parseISO } from 'date-fns';
 
@@ -30,6 +31,7 @@ import {
   useLinkAccountMutation,
   useLinkAccountPluggyAiMutation,
   useLinkAccountSimpleFinMutation,
+  useLinkAccountSnapTradeMutation,
   useUnlinkAccountMutation,
 } from '#accounts';
 import { Autocomplete } from '#components/autocomplete/Autocomplete';
@@ -194,6 +196,12 @@ export type SelectLinkedAccountsModalProps =
       externalAccounts: SyncServerAkahuAccount[];
       syncSource: 'akahu';
       upgradingAccountId?: string;
+    }
+  | {
+      requisitionId?: undefined;
+      externalAccounts: SyncServerSnapTradeAccount[];
+      syncSource: 'snaptrade';
+      upgradingAccountId?: string;
     };
 
 export function SelectLinkedAccountsModal({
@@ -227,6 +235,12 @@ export function SelectLinkedAccountsModal({
           return {
             syncSource: 'akahu',
             externalAccounts: toSort as SyncServerAkahuAccount[],
+            upgradingAccountId,
+          };
+        case 'snaptrade':
+          return {
+            syncSource: 'snaptrade',
+            externalAccounts: toSort as SyncServerSnapTradeAccount[],
             upgradingAccountId,
           };
         case 'goCardless':
@@ -283,6 +297,7 @@ export function SelectLinkedAccountsModal({
   const linkAccountSimpleFin = useLinkAccountSimpleFinMutation();
   const linkAccountPluggyAi = useLinkAccountPluggyAiMutation();
   const linkAccountAkahu = useLinkAccountAkahuMutation();
+  const linkAccountSnapTrade = useLinkAccountSnapTradeMutation();
   const linkAccountEnableBanking = useLinkAccountEnableBankingMutation();
 
   async function onNext() {
@@ -360,6 +375,21 @@ export function SelectLinkedAccountsModal({
             startingDate,
             startingBalance,
           });
+        } else if (propsWithSortedExternalAccounts.syncSource === 'snaptrade') {
+          linkAccountSnapTrade.mutate({
+            externalAccount:
+              propsWithSortedExternalAccounts.externalAccounts[
+                externalAccountIndex
+              ],
+            upgradingId:
+              chosenLocalAccountId !== addOnBudgetAccountOption.id &&
+              chosenLocalAccountId !== addOffBudgetAccountOption.id
+                ? chosenLocalAccountId
+                : undefined,
+            offBudget,
+            startingDate,
+            startingBalance,
+          });
         } else if (
           propsWithSortedExternalAccounts.syncSource === 'enableBanking'
         ) {
@@ -421,7 +451,8 @@ export function SelectLinkedAccountsModal({
       | SyncServerGoCardlessAccount
       | SyncServerSimpleFinAccount
       | SyncServerPluggyAiAccount
-      | SyncServerAkahuAccount,
+      | SyncServerAkahuAccount
+      | SyncServerSnapTradeAccount,
     localAccountId: string | null | undefined,
   ) {
     setChosenAccounts(accounts => {
@@ -647,6 +678,7 @@ type ExternalAccount =
   | SyncServerSimpleFinAccount
   | SyncServerPluggyAiAccount
   | SyncServerAkahuAccount
+  | SyncServerSnapTradeAccount
   | SyncServerEnableBankingAccount;
 
 type StartingBalanceInfo = {

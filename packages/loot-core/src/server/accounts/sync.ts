@@ -357,6 +357,44 @@ async function downloadAkahuTransactions(
   return retVal;
 }
 
+async function downloadSnapTradeTransactions(
+  acctId: AccountEntity['id'],
+  since: string,
+) {
+  const userToken = await asyncStorage.getItem('user-token');
+  if (!userToken) return;
+
+  logger.log('Pulling transactions from SnapTrade');
+
+  const res = await post(
+    getServer().SNAPTRADE_SERVER + '/transactions',
+    {
+      accountId: acctId,
+      startDate: since,
+    },
+    {
+      'X-ACTUAL-TOKEN': userToken,
+    },
+    60000,
+  );
+
+  if (res.error_code) {
+    throw BankSyncError(res.error_type, res.error_code);
+  } else if ('error' in res) {
+    throw BankSyncError('Connection', res.error);
+  }
+
+  const singleRes = res as BankSyncResponse;
+  const retVal = {
+    transactions: singleRes.transactions.all,
+    accountBalance: singleRes.balances,
+    startingBalance: singleRes.startingBalance,
+  };
+
+  logger.log('Response:', retVal);
+  return retVal;
+}
+
 function getImportPending(id: string): Promise<boolean> {
   return aqlQuery(
     q('preferences')
@@ -1173,8 +1211,12 @@ async function processBankSyncDownload(
         return total - amountToInteger(trans.transactionAmount.amount);
       }, currentBalance);
       balanceToUse = previousBalance;
-    } else if (acctRow.account_sync_source === 'akahu') {
-      const currentBalance = download.startingBalance;
+    } else if (
+      acctRow.account_sync_source === 'akahu' ||
+      acctRow.account_sync_source === 'snaptrade'
+    ) {
+      // SnapTrade cannot report some balances (credit cards); start at 0.
+      const currentBalance = download.startingBalance ?? 0;
       const previousBalance = transactions.reduce(
         (total, trans) =>
           total - amountToInteger(trans.transactionAmount.amount),
@@ -1281,6 +1323,8 @@ export async function syncAccount(
     );
   } else if (acctRow.account_sync_source === 'akahu') {
     download = await downloadAkahuTransactions(acctId, syncStartDate);
+  } else if (acctRow.account_sync_source === 'snaptrade') {
+    download = await downloadSnapTradeTransactions(acctId, syncStartDate);
   } else if (acctRow.account_sync_source === 'goCardless') {
     download = await downloadGoCardlessTransactions(
       userId,

@@ -151,6 +151,12 @@ export type Modal =
       };
     }
   | {
+      name: 'snaptrade-init';
+      options: {
+        onSuccess: () => void;
+      };
+    }
+  | {
       name: 'enablebanking-init';
       options: {
         onSuccess: () => void;

@@ -17,6 +17,7 @@ import { useEnableBankingStatus } from '#hooks/useEnableBankingStatus';
 import { useGoCardlessStatus } from '#hooks/useGoCardlessStatus';
 import { usePluggyAiStatus } from '#hooks/usePluggyAiStatus';
 import { useSimpleFinStatus } from '#hooks/useSimpleFinStatus';
+import { useSnapTradeStatus } from '#hooks/useSnapTradeStatus';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import { pushModal } from '#modals/modalsSlice';
 import { addNotification } from '#notifications/notificationsSlice';
@@ -115,11 +116,14 @@ export function useBuiltInBankSyncProviders({
   const [loadingSimpleFinAccounts, setLoadingSimpleFinAccounts] =
     useState(false);
   const [loadingAkahuAccounts, setLoadingAkahuAccounts] = useState(false);
+  const [loadingSnapTradeAccounts, setLoadingSnapTradeAccounts] =
+    useState(false);
 
   const { configuredGoCardless } = useGoCardlessStatus();
   const { simpleFinStatus, setSimpleFinStatus } = useSimpleFinStatus();
   const { pluggyAiStatus, setPluggyAiStatus } = usePluggyAiStatus();
   const { configuredAkahu } = useAkahuStatus();
+  const { configuredSnapTrade } = useSnapTradeStatus();
   const { configuredEnableBanking, isLoading: isEnableBankingLoading } =
     useEnableBankingStatus();
 
@@ -150,6 +154,16 @@ export function useBuiltInBankSyncProviders({
   if (configuredAkahu !== prevConfiguredAkahu) {
     setPrevConfiguredAkahu(configuredAkahu);
     setIsAkahuSetupComplete(configuredAkahu);
+  }
+
+  const [isSnapTradeSetupComplete, setIsSnapTradeSetupComplete] = useState<
+    boolean | null
+  >(configuredSnapTrade);
+  const [prevConfiguredSnapTrade, setPrevConfiguredSnapTrade] =
+    useState(configuredSnapTrade);
+  if (configuredSnapTrade !== prevConfiguredSnapTrade) {
+    setPrevConfiguredSnapTrade(configuredSnapTrade);
+    setIsSnapTradeSetupComplete(configuredSnapTrade);
   }
 
   const onGoCardlessInit = useCallback(() => {
@@ -223,6 +237,19 @@ export function useBuiltInBankSyncProviders({
           name: 'akahu-init',
           options: {
             onSuccess: () => setIsAkahuSetupComplete(true),
+          },
+        },
+      }),
+    );
+  }, [dispatch]);
+
+  const onSnapTradeInit = useCallback(() => {
+    dispatch(
+      pushModal({
+        modal: {
+          name: 'snaptrade-init',
+          options: {
+            onSuccess: () => setIsSnapTradeSetupComplete(true),
           },
         },
       }),
@@ -390,6 +417,28 @@ export function useBuiltInBankSyncProviders({
     } catch (error) {
       console.log(error);
       notifyResetFailure('Akahu', error);
+    }
+  }, [notifyResetFailure]);
+
+  const onSnapTradeReset = useCallback(async () => {
+    try {
+      await ensureSuccessResponse(
+        await send('secret-set', {
+          name: 'snaptrade_clientId',
+          value: null,
+        }),
+        'Failed to clear SnapTrade client ID',
+      );
+      await ensureSuccessResponse(
+        await send('secret-set', {
+          name: 'snaptrade_consumerKey',
+          value: null,
+        }),
+        'Failed to clear SnapTrade consumer key',
+      );
+      setIsSnapTradeSetupComplete(false);
+    } catch (error) {
+      notifyResetFailure('SnapTrade', error);
     }
   }, [notifyResetFailure]);
 
@@ -653,12 +702,70 @@ export function useBuiltInBankSyncProviders({
     t,
   ]);
 
+  const onConnectSnapTrade = useCallback(async () => {
+    if (!isSnapTradeSetupComplete) {
+      onSnapTradeInit();
+      return;
+    }
+
+    if (loadingSnapTradeAccounts) {
+      return;
+    }
+
+    setLoadingSnapTradeAccounts(true);
+
+    try {
+      const results = await send('snaptrade-accounts');
+      if (results.error_code) {
+        throw new Error(results.reason);
+      }
+      if ('error' in results && results.error) {
+        throw new Error(results.reason || results.error);
+      }
+
+      dispatch(
+        pushModal({
+          modal: {
+            name: 'select-linked-accounts',
+            options: {
+              externalAccounts: results.accounts ?? [],
+              syncSource: 'snaptrade',
+              upgradingAccountId,
+            },
+          },
+        }),
+      );
+    } catch (error) {
+      dispatch(
+        addNotification({
+          notification: {
+            type: 'error',
+            title: t('Error when trying to contact SnapTrade'),
+            message: error instanceof Error ? error.message : String(error),
+            timeout: 5000,
+          },
+        }),
+      );
+      onSnapTradeInit();
+    }
+
+    setLoadingSnapTradeAccounts(false);
+  }, [
+    dispatch,
+    isSnapTradeSetupComplete,
+    loadingSnapTradeAccounts,
+    onSnapTradeInit,
+    upgradingAccountId,
+    t,
+  ]);
+
   const configuredProviders = {
     goCardless: Boolean(isGoCardlessSetupComplete),
     simpleFin: Boolean(simpleFinStatus.configured),
     pluggyai: Boolean(pluggyAiStatus.configured),
     enableBanking: Boolean(isEnableBankingSetupComplete),
     akahu: Boolean(isAkahuSetupComplete),
+    snaptrade: Boolean(isSnapTradeSetupComplete),
   } satisfies Record<BankSyncProviders, boolean>;
 
   const providers = useMemo<BuiltInBankSyncProviderState[]>(() => {
@@ -736,6 +843,22 @@ export function useBuiltInBankSyncProviders({
     });
 
     baseProviders.push({
+      id: 'snaptrade',
+      displayName: 'SnapTrade',
+      description: t(
+        'Link brokerage and banking accounts such as Wealthsimple through SnapTrade.',
+      ),
+      isConfigured: configuredProviders.snaptrade,
+      credentialSource: 'global',
+      supportsPerBudgetFile: false,
+      canConfigure: canConfigureProviders,
+      isLoading: loadingSnapTradeAccounts,
+      onConfigure: onSnapTradeInit,
+      onLink: onConnectSnapTrade,
+      onReset: onSnapTradeReset,
+    });
+
+    baseProviders.push({
       id: 'enableBanking',
       displayName: 'Enable Banking',
       description: t(
@@ -761,19 +884,24 @@ export function useBuiltInBankSyncProviders({
     configuredProviders.pluggyai,
     configuredProviders.simpleFin,
     configuredProviders.akahu,
+    configuredProviders.snaptrade,
     pluggyAiStatus,
     simpleFinStatus,
     syncServerStatus,
     isEnableBankingLoading,
     loadingSimpleFinAccounts,
     loadingAkahuAccounts,
+    loadingSnapTradeAccounts,
     onConnectAkahu,
+    onConnectSnapTrade,
     onConnectEnableBanking,
     onConnectGoCardless,
     onConnectPluggyAi,
     onConnectSimpleFin,
     onAkahuInit,
     onAkahuReset,
+    onSnapTradeInit,
+    onSnapTradeReset,
     onEnableBankingInit,
     onEnableBankingReset,
     onGoCardlessInit,
