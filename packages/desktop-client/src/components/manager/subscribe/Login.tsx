@@ -27,6 +27,7 @@ import {
 import { useNavigate } from '#hooks/useNavigate';
 import { useDispatch } from '#redux';
 import { loggedIn } from '#users/usersSlice';
+import { getAppUrl } from '#util/basePath';
 
 import { Title, useBootstrapped } from './common';
 import { OpenIdForm } from './OpenIdForm';
@@ -105,7 +106,7 @@ async function getOpenIdReturnUrl() {
   if (Platform.isNativeMobileApp) {
     return 'actualbudget://localhost';
   }
-  return window.location.origin;
+  return getAppUrl();
 }
 
 function OpenIdLogin({ setError }) {

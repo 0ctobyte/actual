@@ -8,6 +8,8 @@ import * as undo from '@actual-app/core/platform/client/undo';
 import type { QueryClient } from '@tanstack/react-query';
 import { t } from 'i18next';
 
+import { stripBasePath } from '#util/basePath';
+
 import { accountQueries } from './accounts';
 import { setAppState } from './app/appSlice';
 import { categoryQueries } from './budget';
@@ -140,7 +142,9 @@ export function handleGlobalEvents(store: AppStore, queryClient: QueryClient) {
           store.dispatch(closeModal());
 
           if (
-            window.location.href.replace(window.location.origin, '') !==
+            stripBasePath(window.location.pathname) +
+              window.location.search +
+              window.location.hash !==
             tagged.url
           ) {
             void window.__navigate(tagged.url);

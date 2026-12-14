@@ -115,6 +115,28 @@ function resolveYarnCli(): string {
   return path.resolve(repoRoot, yarnPath);
 }
 
+// The path the app is served under, from ACTUAL_BASE_PATH: '/' by default, or
+// for example '/actual/' to run behind a reverse proxy at
+// https://example.com/actual/ that strips that prefix before passing requests
+// on to the sync server.
+function normalizeBasePath(value: string | undefined): string {
+  const trimmed = (value ?? '').trim().replace(/^\/+|\/+$/g, '');
+  return trimmed === '' ? '/' : `/${trimmed}/`;
+}
+
+// The service worker matches these against the full path of a page load, so
+// they have to include the base path.
+function withBasePath(basePath: string, patterns: RegExp[]): RegExp[] {
+  if (basePath === '/') {
+    return patterns;
+  }
+  const prefix = basePath.slice(0, -1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return patterns.map(
+    pattern =>
+      new RegExp('^' + prefix + pattern.source.slice(1), pattern.flags),
+  );
+}
+
 const WORKER_FILENAME_RE = /^kcab\.worker\.(.+)\.js$/;
 
 async function extractWorkerHash(): Promise<string> {
@@ -260,6 +282,16 @@ const pluginsServiceAssets = (): Plugin => ({
 
 export default defineConfig(async ({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '');
+  const basePath = normalizeBasePath(
+    mode === 'desktop' || mode === 'mobile'
+      ? undefined
+      : process.env.ACTUAL_BASE_PATH || env.ACTUAL_BASE_PATH,
+  );
+  // The backend worker (built from loot-core below) fetches its data files
+  // and the SQLite wasm from under the base path.
+  if (basePath !== '/') {
+    process.env.PUBLIC_URL = basePath;
+  }
   const isVitest = process.env.VITEST === 'true';
   const devHeaders = {
     'Cross-Origin-Opener-Policy': 'same-origin',
@@ -311,7 +343,7 @@ export default defineConfig(async ({ mode, command }) => {
   const browserOpen = env.BROWSER_OPEN ? `//${env.BROWSER_OPEN}` : true;
 
   return {
-    base: '/',
+    base: basePath,
     envPrefix: 'REACT_APP_',
     build: {
       minify: 'oxc',
@@ -410,9 +442,9 @@ export default defineConfig(async ({ mode, command }) => {
                 '**/*.{js,css,html,txt,wasm,sql,sqlite,ico,png,woff2,webmanifest}',
               ],
               ignoreURLParametersMatching: [/^v$/],
-              navigateFallback: '/index.html',
+              navigateFallback: basePath + 'index.html',
               maximumFileSizeToCacheInBytes: 10 * 1024 * 1024, // 10MB
-              navigateFallbackDenylist: [
+              navigateFallbackDenylist: withBasePath(basePath, [
                 /^\/account\/.*$/,
                 /^\/admin\/.*$/,
                 /^\/secret\/.*$/,
@@ -426,7 +458,7 @@ export default defineConfig(async ({ mode, command }) => {
                 /^\/cdn-cgi\/.*$/,
                 /^\/oauth2\/.*$/,
                 /^\/outpost\.goauthentik\.io\/.*$/,
-              ],
+              ]),
             },
           }),
       injectShims(),

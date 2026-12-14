@@ -13,6 +13,7 @@ import { useToggle } from 'usehooks-ts';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
+import { stripBasePath } from '#util/basePath';
 
 import { useTour } from './tour/TourProvider';
 
@@ -52,7 +53,9 @@ const getPageDocs = (page: string) => {
 };
 
 function openDocsForCurrentPage() {
-  window.Actual.openURLInBrowser(getPageDocs(window.location.pathname));
+  window.Actual.openURLInBrowser(
+    getPageDocs(stripBasePath(window.location.pathname)),
+  );
 }
 
 type HelpMenuItem =

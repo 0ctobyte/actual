@@ -39,6 +39,11 @@ RUN git -c init.defaultBranch=master init -q \
     && git -c user.email=build@docker -c user.name=docker-build add -A \
     && git -c user.email=build@docker -c user.name=docker-build commit -qm build
 
+# The path the web app is served under, for running behind a reverse proxy at
+# a sub-path, e.g. --build-arg ACTUAL_BASE_PATH=/actual. Defaults to the root.
+ARG ACTUAL_BASE_PATH=
+ENV ACTUAL_BASE_PATH=${ACTUAL_BASE_PATH}
+
 RUN yarn build:server
 
 # Focus the workspaces in production mode (including @actual-app/web you just built)
