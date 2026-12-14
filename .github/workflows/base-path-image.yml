@@ -1,0 +1,121 @@
+name: Build base-path image
+
+# Builds ghcr.io/<owner>/actual: the newest Actual release with this branch's
+# changes on top (the web app served under ACTUAL_BASE_PATH), for running
+# behind a reverse proxy at a sub-path.
+#
+# Every day it checks the upstream repo (actualbudget/actual) for a newer
+# release. When there is one, or this branch changed, it puts this branch's
+# own commits on top of that release and builds and pushes a new image. The
+# server pulls :latest on its own (see the update script on the server).
+#
+# This branch is an upstream release tag with its own commits on top. If
+# those commits no longer apply to a new release, the run fails and GitHub
+# emails the repo owner: rebase this branch onto the new release and push.
+
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  push:
+    branches: [base-path]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build even if an image for this release and branch exists
+        type: boolean
+        default: false
+
+env:
+  UPSTREAM: actualbudget/actual
+  BASE_PATH: /actual
+  BRANCH: base-path
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: base-path-image
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository != 'actualbudget/actual'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ env.BRANCH }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Find the newest upstream release
+        id: release
+        run: |
+          git remote add upstream "https://github.com/$UPSTREAM.git"
+          git fetch --quiet --tags upstream
+          tag=$(git ls-remote --tags --refs upstream 'v*.*.*' | awk '{print $2}' | sed 's#refs/tags/##' |
+            grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          patch=$(git rev-parse --short=8 HEAD)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "patch=$patch" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/actual" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}-base-path.$patch" >> "$GITHUB_OUTPUT"
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121 # v4.1.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Skip if this release and branch are already built
+        id: check
+        env:
+          IMAGE: ${{ steps.release.outputs.image }}
+          VERSION: ${{ steps.release.outputs.version }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          if [ "$FORCE" != "true" ] && docker manifest inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then
+            echo "$IMAGE:$VERSION exists: nothing to do"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Put this branch's commits on top of the release
+        if: steps.check.outputs.build == 'true'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # This branch is a release with its own commits on top: move those
+          # commits onto the newest release.
+          base=$(git describe --tags --abbrev=0 --match 'v*.*.*' HEAD)
+          echo "Commits on top of $base, moving to $TAG:"
+          git log --oneline "$base..HEAD"
+          git checkout --quiet --detach "$TAG"
+          git cherry-pick "$base..$BRANCH"
+
+      - name: Set up Docker Buildx
+        if: steps.check.outputs.build == 'true'
+        uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
+
+      - name: Build and push
+        if: steps.check.outputs.build == 'true'
+        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f # v7.1.0
+        with:
+          context: .
+          file: sync-server.Dockerfile
+          platforms: linux/amd64
+          push: true
+          build-args: ACTUAL_BASE_PATH=${{ env.BASE_PATH }}
+          tags: |
+            ${{ steps.release.outputs.image }}:latest
+            ${{ steps.release.outputs.image }}:${{ steps.release.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.release.outputs.version }}
+            org.opencontainers.image.revision=${{ steps.release.outputs.version }}
