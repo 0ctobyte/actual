@@ -5,7 +5,11 @@ import type * as OpenIdClient from 'openid-client';
 
 import { getAccountDb } from '#account-db';
 
-import { loginWithOpenIdFinalize, loginWithOpenIdSetup } from './openid';
+import {
+  getOpenIdCallbackUrl,
+  loginWithOpenIdFinalize,
+  loginWithOpenIdSetup,
+} from './openid';
 
 const provider = vi.hoisted(() => ({
   callback: vi.fn(),
@@ -91,3 +95,23 @@ it.each(['', 'actual:*', 'actual-sensitive:openid'])(
     }
   },
 );
+
+describe('getOpenIdCallbackUrl', () => {
+  it('puts the callback at the root of a server without a path', () => {
+    expect(getOpenIdCallbackUrl('https://actual.example')).toBe(
+      'https://actual.example/openid/callback',
+    );
+    expect(getOpenIdCallbackUrl('https://actual.example/')).toBe(
+      'https://actual.example/openid/callback',
+    );
+  });
+
+  it('keeps the path of a server behind a reverse proxy', () => {
+    expect(getOpenIdCallbackUrl('https://example.com/actual')).toBe(
+      'https://example.com/actual/openid/callback',
+    );
+    expect(getOpenIdCallbackUrl('https://example.com/actual/')).toBe(
+      'https://example.com/actual/openid/callback',
+    );
+  });
+});
