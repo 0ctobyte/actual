@@ -93,7 +93,10 @@ async function setupOpenIdClient(configParameter) {
   const client = new issuer.Client({
     client_id: configParameter.client_id,
     client_secret: configParameter.client_secret,
-    redirect_uri: getOpenIdCallbackUrl(configParameter.server_hostname),
+    redirect_uri: new URL(
+      '/openid/callback',
+      configParameter.server_hostname,
+    ).toString(),
     validate_id_token: true,
   });
 
@@ -362,16 +365,6 @@ export function getServerHostname() {
     }
   }
   return null;
-}
-
-// The address the provider sends people back to after they sign in. It keeps
-// any path in server_hostname, so a server behind a reverse proxy at
-// https://example.com/actual gets https://example.com/actual/openid/callback.
-export function getOpenIdCallbackUrl(serverHostname: string): string {
-  const base = serverHostname.endsWith('/')
-    ? serverHostname
-    : `${serverHostname}/`;
-  return new URL('openid/callback', base).toString();
 }
 
 export function isValidRedirectUrl(url: string | undefined): url is string {

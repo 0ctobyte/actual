@@ -1,8 +1,8 @@
-name: Build base-path image
+name: Build fork image
 
 # Builds ghcr.io/<owner>/actual: the newest Actual release with this branch's
-# changes on top (the web app served under ACTUAL_BASE_PATH), for running
-# behind a reverse proxy at a sub-path.
+# changes on top (the SnapTrade bank sync provider). The branch and the file
+# keep the name base-path from when the image was built to run at a sub-path.
 #
 # Every day it checks the upstream repo (actualbudget/actual) for a newer
 # release. When there is one, or this branch changed, it puts this branch's
@@ -27,7 +27,6 @@ on:
 
 env:
   UPSTREAM: actualbudget/actual
-  BASE_PATH: /actual
   BRANCH: base-path
 
 permissions:
@@ -111,7 +110,6 @@ jobs:
           file: sync-server.Dockerfile
           platforms: linux/amd64
           push: true
-          build-args: ACTUAL_BASE_PATH=${{ env.BASE_PATH }}
           tags: |
             ${{ steps.release.outputs.image }}:latest
             ${{ steps.release.outputs.image }}:${{ steps.release.outputs.version }}

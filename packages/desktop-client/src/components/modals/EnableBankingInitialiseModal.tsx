@@ -25,7 +25,6 @@ import {
 import { FormField, FormLabel } from '#components/forms';
 import { useServerURL } from '#components/ServerContext';
 import type { Modal as ModalType } from '#modals/modalsSlice';
-import { getAppUrl } from '#util/basePath';
 import { getSecretsError } from '#util/error';
 
 type EnableBankingInitialiseProps = Extract<
@@ -44,7 +43,7 @@ export function EnableBankingInitialiseModal({
   const redirectBase =
     Platform.isNativeMobileApp && serverUrl
       ? serverUrl.replace(/\/+$/, '')
-      : getAppUrl();
+      : window.location.origin;
   const [applicationId, setApplicationId] = useState('');
   const [secretKey, setSecretKey] = useState('');
   const [isValid, setIsValid] = useState(true);

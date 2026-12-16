@@ -8,7 +8,6 @@ import { t } from 'i18next';
 
 import { pushModal } from '#modals/modalsSlice';
 import type { AppDispatch } from '#redux/store';
-import { getAppUrl } from '#util/basePath';
 
 function _authorize(
   dispatch: AppDispatch,
@@ -34,7 +33,7 @@ function _authorize(
             psuType = 'personal',
             onStateReady,
           }) => {
-            const redirectUrl = `${getAppUrl()}/enablebanking/auth_callback`;
+            const redirectUrl = `${window.location.origin}/enablebanking/auth_callback`;
             const resp = await sendCatch('enablebanking-start-auth', {
               aspspId,
               country,

@@ -21,7 +21,6 @@ import { useNavigate } from '#hooks/useNavigate';
 import { saveGlobalPrefs } from '#prefs/prefsSlice';
 import { useDispatch, useSelector } from '#redux';
 import { loggedIn, signOut } from '#users/usersSlice';
-import { getAppUrl } from '#util/basePath';
 
 import { Title } from './subscribe/common';
 
@@ -349,7 +348,7 @@ export function ConfigServer() {
   }
 
   function onSameDomain() {
-    setUrl(getAppUrl());
+    setUrl(window.location.origin);
   }
 
   async function onSelectSelfSignedCertificate() {

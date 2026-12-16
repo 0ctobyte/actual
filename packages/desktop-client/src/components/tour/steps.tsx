@@ -4,7 +4,6 @@ import type { Step } from 'react-joyride';
 import * as monthUtils from '@actual-app/core/shared/months';
 
 import { Link } from '#components/common/Link';
-import { stripBasePath } from '#util/basePath';
 
 import type { TourId } from './TourProvider';
 
@@ -82,7 +81,7 @@ function getBudgetTourSteps({ navigate, budgetType }: TourStepDeps): Step[] {
       scrollTarget: '[data-testid="budget-table-scroll-container"]',
       placement: 'center',
       before: async () => {
-        if (stripBasePath(window.location.pathname) !== '/budget') {
+        if (window.location.pathname !== '/budget') {
           navigate('/budget');
         }
         await waitForElement('[data-testid="budget-table"]');

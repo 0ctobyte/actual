@@ -15,7 +15,6 @@ import {
 import { useNavigate } from '#hooks/useNavigate';
 import { useDispatch } from '#redux';
 import { loggedIn } from '#users/usersSlice';
-import { getAppUrl } from '#util/basePath';
 
 // There are two URLs that dance with each other: `/login` and
 // `/bootstrap`. Both of these URLs check the state of the the server
@@ -56,7 +55,7 @@ export function useBootstrapped(redirect = true) {
       }
       if (url == null && !bootstrapped) {
         // A server hasn't been specified yet
-        const serverURL = getAppUrl();
+        const serverURL = window.location.origin;
         const result: Awaited<
           ReturnType<Handlers['subscribe-needs-bootstrap']>
         > = await send('subscribe-needs-bootstrap', {

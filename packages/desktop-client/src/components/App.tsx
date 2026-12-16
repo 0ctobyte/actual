@@ -33,7 +33,6 @@ import {
   useTheme,
 } from '#style';
 import { signOut } from '#users/usersSlice';
-import { APP_BASE_PATH } from '#util/basePath';
 import { ExposeNavigate } from '#util/router-tools';
 
 import { AppBackground } from './AppBackground';
@@ -208,7 +207,7 @@ export function App() {
   const [theme] = useTheme();
 
   return (
-    <BrowserRouter basename={APP_BASE_PATH || undefined}>
+    <BrowserRouter>
       <ExposeNavigate />
       <AriaRouterProvider>
         <HotkeysProvider initiallyActiveScopes={['app']}>
