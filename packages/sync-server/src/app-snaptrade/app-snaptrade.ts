@@ -146,7 +146,7 @@ bankSync.post(
       );
 
       const currency = account.net_value?.currency ?? 'CAD';
-      const booked = raw
+      const booked = dropRepeatedTransactions(raw)
         .map(trans => normalizeTransaction(trans, currency))
         .filter(trans => trans.date >= since)
         .sort((a, b) => b.sortOrder - a.sortOrder);
@@ -285,12 +285,43 @@ function getAccountBalance(account: SnapTradeAccount): number | null {
   return typeof amount === 'number' ? amount : null;
 }
 
+// SnapTrade reports these Wealthsimple chequing activities as positive
+// amounts although the money leaves the account: card and Affirm purchases
+// (SPEND) and payments to the Wealthsimple credit card (CREDIT_CARD_PAYMENT).
+const OUTFLOW_TYPES = new Set(['SPEND', 'CREDIT_CARD_PAYMENT']);
+
+// SnapTrade sometimes sends one card purchase as two rows that differ only in
+// their id. Keep the row with the lowest id so the choice is the same on
+// every sync.
+export function dropRepeatedTransactions(
+  transactions: SnapTradeTransaction[],
+): SnapTradeTransaction[] {
+  const kept = new Map<string, SnapTradeTransaction>();
+  for (const trans of transactions) {
+    const key = JSON.stringify([
+      trans.type ?? '',
+      trans.date,
+      Number(trans.amount ?? 0),
+      trans.description ?? '',
+      trans.priced_in?.code ?? '',
+    ]);
+    const other = kept.get(key);
+    if (!other || trans.transaction_id < other.transaction_id) {
+      kept.set(key, trans);
+    }
+  }
+  return [...kept.values()];
+}
+
 export function normalizeTransaction(
   trans: SnapTradeTransaction,
   defaultCurrency: string,
 ) {
   const timestamp = new Date(trans.date);
-  const amount = Math.round(Number(trans.amount ?? 0) * 100) / 100;
+  const reported = Math.round(Number(trans.amount ?? 0) * 100) / 100;
+  const amount = OUTFLOW_TYPES.has(trans.type ?? '')
+    ? -Math.abs(reported)
+    : reported;
   const description = (trans.description ?? '').trim();
   const payeeName = getPayeeName(description, trans.type ?? '');
 
